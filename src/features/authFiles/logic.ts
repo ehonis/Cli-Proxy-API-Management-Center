@@ -4,10 +4,11 @@
  */
 
 import type { AuthFileItem } from '@/types';
-import { resolveAuthProvider } from '@/utils/quota';
+import { isPluginQuotaFile, resolveAuthProvider } from '@/utils/quota';
 import {
   QUOTA_PROVIDER_TYPES,
   getAuthFileStatusMessage,
+  isRuntimeOnlyAuthFile,
   normalizeProviderKey,
   type AuthFileQuotaFilter,
   type QuotaProviderType,
@@ -32,10 +33,16 @@ export const resolveAuthFileQuotaType = (
   if (!filter) return null;
 
   const provider = resolveAuthProvider(file);
-  if (!QUOTA_PROVIDER_TYPES.has(provider as QuotaProviderType)) return null;
-  if (filter !== 'all' && provider !== filter) return null;
+  if (isPluginQuotaFile(file)) {
+    if (filter !== 'all' && filter !== 'plugin' && provider !== filter) return null;
+    return 'plugin';
+  }
+  if (QUOTA_PROVIDER_TYPES.has(provider as QuotaProviderType)) {
+    if (filter !== 'all' && provider !== filter) return null;
+    return provider as QuotaProviderType;
+  }
 
-  return provider as QuotaProviderType;
+  return null;
 };
 
 /**
@@ -89,3 +96,23 @@ export const sortAuthFiles = (files: AuthFileItem[], mode: AuthFilesSortMode): A
   }
   return copy;
 };
+
+export function getAuthFileListResults(
+  statusMatches: AuthFileItem[],
+  provider: string,
+  search: string,
+  sortMode: AuthFilesSortMode
+) {
+  const wildcard = buildWildcardSearch(search);
+  const matches = statusMatches.filter((file) => {
+    const type = normalizeProviderKey(String(file.type ?? file.provider ?? ''));
+    return (
+      (provider === 'all' || type === provider) && matchesAuthFileSearch(file, search, wildcard)
+    );
+  });
+  const sorted = sortAuthFiles(matches, sortMode);
+  const selectableNames = sorted
+    .filter((file) => !isRuntimeOnlyAuthFile(file))
+    .map((file) => file.name);
+  return { sorted, selectableNames };
+}

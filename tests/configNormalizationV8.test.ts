@@ -9,12 +9,44 @@ describe('v8 persisted configuration normalization', () => {
     ).toBe(false);
   });
 
-  test('reads Antigravity credits without requiring the unrelated quota-exceeded block', () => {
+  test('reads only Antigravity credits from the OAuth provider path', () => {
+    expect(normalizeConfigResponse({}).quotaExceeded).toEqual({ antigravityCredits: false });
+    for (const enabled of [true, false]) {
+      const oauth = { providers: { antigravity: { 'antigravity-credits': enabled } } };
+      expect(normalizeConfigResponse({ oauth }).quotaExceeded).toEqual({
+        antigravityCredits: enabled,
+      });
+      const config = normalizeConfigResponse({
+        oauth,
+        'quota-exceeded': {
+          'switch-project': true,
+          'switch-preview-model': true,
+          'antigravity-credits': !enabled,
+        },
+      });
+      expect(config.quotaExceeded).toEqual({ antigravityCredits: enabled });
+      expect(config.quotaExceeded).not.toHaveProperty('switchProject');
+      expect(config.quotaExceeded).not.toHaveProperty('switchPreviewModel');
+    }
     expect(
-      normalizeConfigResponse({
-        oauth: { providers: { antigravity: { 'antigravity-credits': true } } },
-      }).quotaExceeded?.antigravityCredits
-    ).toBe(true);
+      normalizeConfigResponse({ 'quota-exceeded': { 'antigravity-credits': true } }).quotaExceeded
+    ).toEqual({ antigravityCredits: false });
+  });
+
+  test('reads the Claude key fingerprint-profile as fingerprintProfile', () => {
+    const config = normalizeConfigResponse({
+      'api-keys': {
+        claude: [
+          {
+            'base-url': 'https://api.anthropic.com',
+            keys: [{ 'api-key': 'claude-secret', 'fingerprint-profile': 'claude-code-cli' }],
+          },
+        ],
+      },
+    });
+    expect(config.claudeApiKeys).toMatchObject([
+      { apiKey: 'claude-secret', fingerprintProfile: 'claude-code-cli' },
+    ]);
   });
 
   test('does not interpret legacy root settings as v8 values', () => {

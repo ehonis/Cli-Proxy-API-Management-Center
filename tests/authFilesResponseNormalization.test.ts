@@ -6,6 +6,13 @@ const responseWithRawFiles = (files: Array<Record<string, unknown>>): AuthFilesR
   ({ files }) as unknown as AuthFilesResponse;
 
 describe('auth-files response normalization', () => {
+  test('rejects malformed lists rather than reporting an empty credential inventory', () => {
+    for (const invalid of ['<html></html>', {}, { files: null }, { files: [{}] }]) {
+      expect(() => normalizeAuthFilesResponse(invalid as AuthFilesResponse)).toThrow(TypeError);
+    }
+    expect(normalizeAuthFilesResponse({ files: [] }).files).toEqual([]);
+  });
+
   test('normalizes WRR weights while preserving zero and negative values', () => {
     const result = normalizeAuthFilesResponse(
       responseWithRawFiles([
@@ -65,6 +72,15 @@ describe('auth-files response normalization', () => {
 
     expect(result.files[0]?.projectId).toBe('my-proj');
     expect(result.files[0]?.project_id).toBe(' my-proj ');
+  });
+
+  test('normalizes generic plugin quota capability fields', () => {
+    const result = normalizeAuthFilesResponse(
+      responseWithRawFiles([{ name: 'kiro-a.json', supports_quota: true, quota_provider: 'kiro' }])
+    );
+
+    expect(result.files[0]?.supportsQuota).toBe(true);
+    expect(result.files[0]?.quotaProvider).toBe('kiro');
   });
 
   test('recovers a non-empty email from the lower-priority duplicate entry', () => {

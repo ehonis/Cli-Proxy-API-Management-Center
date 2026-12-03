@@ -37,6 +37,33 @@ export function isXaiFile(file: AuthFileItem): boolean {
   return resolveAuthProvider(file) === 'xai';
 }
 
+/** Providers rendered by a dedicated built-in quota card. */
+export const BUILT_IN_QUOTA_PROVIDERS: ReadonlySet<string> = new Set([
+  'antigravity',
+  'claude',
+  'codex',
+  'devin',
+  'kimi',
+  'copilot',
+  'meta',
+  'xai',
+]);
+
+/** v8 auth_files.go emits quota_plugin_id when the host selects a quota route. */
+export function selectedQuotaPluginId(file: AuthFileItem): string | undefined {
+  const id = file.quotaPluginId ?? file['quota_plugin_id'];
+  return typeof id === 'string' && id.trim() ? id.trim() : undefined;
+}
+
+/** Built-ins win except when Copilot has an explicit host-selected route. */
+export function isPluginQuotaFile(file: AuthFileItem): boolean {
+  const provider = resolveAuthProvider(file);
+  if (provider === 'copilot' && selectedQuotaPluginId(file)) return true;
+  if (BUILT_IN_QUOTA_PROVIDERS.has(provider)) return false;
+  const supported = file.supportsQuota ?? file['supports_quota'];
+  return supported === true || supported === 'true' || supported === '1';
+}
+
 export function isDisabledAuthFile(file: AuthFileItem): boolean {
   const raw = (file as { disabled?: unknown }).disabled;
   if (typeof raw === 'boolean') return raw;
